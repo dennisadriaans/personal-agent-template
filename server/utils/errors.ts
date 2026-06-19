@@ -1,46 +1,20 @@
-import {
-  ConnectError,
-  ConnectorInstallationRequiredError,
-  NoValidTokenError,
-  UserAuthorizationRequiredError,
-} from "@vercel/connect";
-
+// Maps connector/OAuth failures to HTTP errors for the integrations routes.
+// (Previously special-cased Vercel Connect error classes; the self-managed
+// OAuth client throws plain Errors, so we surface those directly.)
 export function throwConnectError(error: unknown): never {
-  if (error instanceof UserAuthorizationRequiredError) {
-    throw createError({
-      statusCode: 409,
-      statusMessage: "Authorization required",
-      message: "Connect this integration before running a test.",
-    });
-  }
+  const message = error instanceof Error ? error.message : "Unknown error";
 
-  if (error instanceof ConnectorInstallationRequiredError) {
-    throw createError({
-      statusCode: 409,
-      statusMessage: "Installation required",
-      message: "Install this integration before running a test.",
-    });
-  }
-
-  if (error instanceof NoValidTokenError) {
+  if (/not connected|authorization required|no valid token/i.test(message)) {
     throw createError({
       statusCode: 409,
       statusMessage: "Not connected",
-      message: "No valid token is available. Connect again to continue.",
-    });
-  }
-
-  if (error instanceof ConnectError) {
-    throw createError({
-      statusCode: 502,
-      statusMessage: "Connect error",
-      message: error.message,
+      message: "Connect this integration before running a test.",
     });
   }
 
   throw createError({
     statusCode: 502,
-    statusMessage: "Request failed",
-    message: error instanceof Error ? error.message : "Unknown error",
+    statusMessage: "Connect error",
+    message,
   });
 }

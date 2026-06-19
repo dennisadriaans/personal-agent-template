@@ -1,1 +1,1 @@
-export { auth } from "./server/utils/auth";
+export { getAuth } from "./server/utils/auth";

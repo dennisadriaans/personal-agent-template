@@ -25,8 +25,10 @@ export interface ConnectorDef {
   id: string;
   name: string;
   description: string;
-  /** Vercel Connect connector UID — must match `agent/connections/<id>.ts`. */
+  /** Stable connector key — must match `agent/connections/<id>.ts`. */
   connector: string;
+  /** MCP HTTP endpoint used as the OAuth resource and bearer-token target. */
+  mcpUrl: string;
   /** Eve connection name from `agent/connections/<connectionName>.ts`. */
   connectionName: string;
   icon: string;

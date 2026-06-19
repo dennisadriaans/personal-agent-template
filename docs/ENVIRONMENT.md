@@ -15,12 +15,14 @@ cp .env.example .env
 | `BETTER_AUTH_SECRET` | Run `openssl rand -base64 32` |
 | `BETTER_AUTH_URL` | `http://localhost:3000` locally, or your production URL |
 | `INTERNAL_API_SECRET` | Run `openssl rand -base64 32` (must match on web + eve services) |
+| `CONNECTION_ENC_KEY` | Run `openssl rand -base64 32` (encrypts stored connector tokens) |
+| `ANTHROPIC_API_KEY` *(or `GOOGLE_GENERATIVE_AI_API_KEY`)* | Provider API key for the model |
 
-These three variables are enough for local development. On Vercel, set them on **both** the `web` and `eve` services.
+The app runs as **two services** — the Nuxt web app and the Eve agent runtime — wired by env (see [Architecture](./ARCHITECTURE.md)). Set the shared secrets on both.
 
 ### `NUXT_PUBLIC_SITE_URL` (optional)
 
-Canonical URL for SEO — used for Open Graph images, Twitter cards, and canonical links. Set to your production URL (e.g. `https://your-app.vercel.app`). Falls back to the request origin when unset.
+Canonical URL for SEO — used for Open Graph images, Twitter cards, and canonical links. Set to your production URL. Falls back to the request origin when unset.
 
 ## Authentication
 
@@ -39,7 +41,7 @@ Public URL of the Nuxt app. Used for auth callbacks and as the base URL for agen
 | Environment | Value |
 |-------------|-------|
 | Local | `http://localhost:3000` |
-| Production | `https://your-domain.vercel.app` |
+| Production | `https://your-domain.example.com` |
 
 ## Internal API
 
@@ -53,7 +55,7 @@ Used for:
 - Slack account linking
 - Sendblue / iMessage phone linking lookup
 
-**Must be identical** on both Vercel services (`web` and `eve`). If missing or mismatched, memory injection, Slack linking, and iMessage auth will fail silently or return 401.
+**Must be identical** on both services (`web` and `eve`). If missing or mismatched, memory injection, session validation, Slack linking, and iMessage auth will fail silently or return 401.
 
 ## Sendblue (iMessage, optional)
 
@@ -71,7 +73,7 @@ Reach the agent over iMessage via [Sendblue](https://chat-sdk.dev/adapters/vendo
 Setup:
 
 1. Create a Sendblue account and note your API credentials and assigned number (`sendblue show-keys`, `sendblue lines`).
-2. Set the env vars above on the **eve** Vercel service.
+2. Set the env vars above on the **eve** service.
 3. Configure the Sendblue **receive webhook** to:
 
    `https://<your-domain>/_eve_internal/eve/eve/v1/sendblue/webhook`
@@ -80,25 +82,52 @@ Setup:
 
 See [Customization](./CUSTOMIZATION.md#sendblue-imessage) for the full linking flow.
 
-## AI provider
+## AI model (required)
 
-This template does not define AI keys in `.env.example`. The default model is set in [`agent/agent.ts`](../agent/agent.ts):
+The model calls a provider directly — no gateway. Set the key for your provider and (optionally) pick the model with `AGENT_MODEL` (`provider:model-id`):
 
-```typescript
-model: "anthropic/claude-sonnet-4.6"
+| Variable | Description |
+|----------|-------------|
+| `ANTHROPIC_API_KEY` | Anthropic (Claude) API key |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | Google (Gemini) API key |
+| `AGENT_MODEL` | `anthropic:claude-sonnet-4.6` (default) or `google:gemini-2.5-pro` |
+
+Selection logic lives in [`agent/lib/model.ts`](../agent/lib/model.ts); the agent wires it in [`agent/agent.ts`](../agent/agent.ts).
+
+## Database
+
+| Target | Mechanism |
+|--------|-----------|
+| Cloudflare | D1 binding named `DB` (see [`wrangler.jsonc`](../wrangler.jsonc)) |
+| Node self-host / local | libSQL — `LIBSQL_URL` (defaults to `file:.data/db/sqlite.db`), optional `LIBSQL_AUTH_TOKEN` |
+
+One seam ([`server/utils/db.ts`](../server/utils/db.ts)) picks D1 when the binding is present, libSQL otherwise. Migrations are shared (SQLite dialect):
+
+```bash
+pnpm db:generate        # write migration SQL from the schema
+pnpm db:migrate:local   # apply to libSQL (Node / dev)
+pnpm db:migrate:d1      # apply to Cloudflare D1 (wrangler)
 ```
 
-On Vercel, Eve handles provider configuration through the platform. For local development, follow [Eve docs](https://eve.dev) for your chosen provider.
+## Connectors / Integrations (optional)
 
-## Vercel Connect (optional)
+Integrations (e.g. Linear) use self-managed OAuth 2.1 (dynamic client registration + PKCE) — no external broker. Tokens are stored encrypted with `CONNECTION_ENC_KEY`. Connect from **Settings → Integrations** in the app; the OAuth callback is `/api/integrations/<id>/callback`.
 
-Integrations use [Vercel Connect](https://vercel.com/docs/connect) — no extra env vars in this repo, but you must:
+## Slack (optional)
 
-1. Create Connect resources (Linear MCP, Slack) in your Vercel team
-2. Update the Slack slug in [`agent/channels/slack.ts`](../agent/channels/slack.ts) (default: `slack/v`)
-3. Connect clients in **Settings → Integrations** in the app
+Create a Slack app, install it to your workspace, and set:
 
-See [Customization](./CUSTOMIZATION.md#integrations) for setup steps.
+| Variable | Description |
+|----------|-------------|
+| `SLACK_BOT_TOKEN` | Bot token for outbound Web API calls |
+| `SLACK_SIGNING_SECRET` | Verifies inbound webhook requests |
+
+## Deploy target
+
+| Variable | Description |
+|----------|-------------|
+| `NITRO_PRESET` | `node-server` (self-host, default) or `cloudflare_module` (CF Workers) |
+| `EVE_NUXT_PRODUCTION_ORIGIN` | Eve runtime origin the Nuxt app proxies to. **Read at build time** — set before `pnpm build` |
 
 ## Local-only files
 
@@ -107,14 +136,14 @@ These paths are gitignored and should never be committed:
 | Path | Purpose |
 |------|---------|
 | `.env` | Local secrets |
-| `.data/` | SQLite database (NuxtHub) |
+| `.data/` | Local libSQL SQLite database |
 | `.eve/` | Eve dev cache |
-| `.vercel/` | Vercel CLI link metadata |
+| `.output/`, `.nitro/` | Build output |
 
 Reset the local database:
 
 ```bash
-rm -rf .data/db && pnpm db:migrate
+rm -rf .data/db && pnpm db:migrate:local
 ```
 
 ### Eve dev timeout

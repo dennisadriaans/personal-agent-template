@@ -1,0 +1,24 @@
+# Eve agent runtime — portable Node service (no Vercel Sandbox, DB-free).
+# Talks to the Nuxt app over HTTP for memory, sessions, and connector tokens.
+FROM node:24-slim AS base
+ENV PNPM_HOME=/pnpm
+ENV PATH=$PNPM_HOME:$PATH
+RUN corepack enable
+WORKDIR /app
+
+FROM base AS build
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY . .
+RUN pnpm exec eve build
+
+FROM base AS runtime
+ENV NODE_ENV=production
+# Eve binds $PORT (defaults to 3000); Nuxt proxies here via EVE_NUXT_PRODUCTION_ORIGIN.
+ENV PORT=4274
+COPY --from=build /app ./
+EXPOSE 4274
+# Required env at runtime: INTERNAL_API_SECRET, BETTER_AUTH_URL,
+# ANTHROPIC_API_KEY and/or GOOGLE_GENERATIVE_AI_API_KEY, AGENT_MODEL (optional),
+# SLACK_BOT_TOKEN + SLACK_SIGNING_SECRET (if using Slack).
+CMD ["pnpm", "exec", "eve", "start", "--host", "0.0.0.0", "--port", "4274"]

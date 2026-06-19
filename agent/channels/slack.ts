@@ -1,4 +1,3 @@
-import { connectSlackCredentials } from "@vercel/connect/eve";
 import {
   defaultSlackAuth,
   loadThreadContextMessages,
@@ -175,10 +174,9 @@ async function buildSlackTurn(ctx: SlackContext, message: SlackMessage) {
   };
 }
 
-// Replace with your Vercel Connect Slack slug (e.g. "slack/your-agent").
+// Credentials fall back to SLACK_BOT_TOKEN + SLACK_SIGNING_SECRET env vars.
+// Create a Slack app, install it to your workspace, and set those secrets.
 export default slackChannel({
-  credentials: connectSlackCredentials("slack/v"),
-
   async onAppMention(ctx, message) {
     return buildSlackTurn(ctx, message);
   },

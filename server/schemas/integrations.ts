@@ -10,3 +10,7 @@ export const connectQuerySchema = z.object({
     z.string().trim().min(1).optional(),
   ),
 });
+
+export const internalConnectionTokenQuerySchema = z.object({
+  userId: z.string().trim().min(1, "userId is required"),
+});

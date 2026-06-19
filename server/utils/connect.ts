@@ -1,171 +1,231 @@
 import type { ConnectorDef, ConnectorStatus } from "#shared/types/connector";
-import { CONNECT_USER_ISSUER } from "#shared/connect";
-import type { ConnectTokenSubject } from "@vercel/connect";
+import { and, eq } from "drizzle-orm";
+import { schema, useDb } from "~~/server/utils/db";
+import { decryptSecret, encryptSecret } from "~~/server/utils/connect-crypto";
 import {
-  ConnectError,
-  ConnectorInstallationRequiredError,
-  getToken,
-  getTokenResponse,
-  NoValidTokenError,
-  revokeToken,
-  startAuthorization,
-  UserAuthorizationRequiredError,
-} from "@vercel/connect";
+  buildAuthorizationUrl,
+  createPkcePair,
+  discoverAuthServer,
+  exchangeCode,
+  randomUrlToken,
+  refreshAccessToken,
+  registerClient,
+} from "~~/server/utils/connect-oauth";
 
-function userSubjects(userId: string): ConnectTokenSubject[] {
-  const subjects: ConnectTokenSubject[] = [
-    { type: "user", id: userId, issuer: CONNECT_USER_ISSUER },
-    { type: "user", id: userId },
-  ];
+type ConnectionRow = typeof schema.userConnections.$inferSelect;
 
-  const authUrl = process.env.BETTER_AUTH_URL?.trim();
-  if (authUrl) {
-    subjects.push({ type: "user", id: userId, issuer: authUrl });
-  }
+// Refresh a little before the token actually expires.
+const EXPIRY_SKEW_MS = 60_000;
 
-  return subjects;
+function rowKey(userId: string, def: ConnectorDef) {
+  return and(
+    eq(schema.userConnections.userId, userId),
+    eq(schema.userConnections.connectorId, def.connector),
+  );
 }
 
-function tokenParams(
-  def: ConnectorDef,
-  subject: ConnectTokenSubject,
-  installationId?: string,
-) {
+async function getRow(userId: string, def: ConnectorDef): Promise<ConnectionRow | undefined> {
+  const db = useDb();
+  const [row] = await db.select().from(schema.userConnections).where(rowKey(userId, def)).limit(1);
+  return row;
+}
+
+async function upsertRow(userId: string, def: ConnectorDef, values: Partial<ConnectionRow>) {
+  const db = useDb();
+  const existing = await getRow(userId, def);
+  if (existing) {
+    await db.update(schema.userConnections).set(values).where(rowKey(userId, def));
+    return;
+  }
+  await db.insert(schema.userConnections).values({
+    id: randomUrlToken(16),
+    userId,
+    connectorId: def.connector,
+    ...values,
+  });
+}
+
+/** Ensure OAuth server metadata + a registered client exist for this user/connector. */
+async function ensureClient(userId: string, def: ConnectorDef, redirectUri: string) {
+  let row = await getRow(userId, def);
+
+  if (row?.clientId && row.authorizationEndpoint && row.tokenEndpoint) {
+    return {
+      authorizationEndpoint: row.authorizationEndpoint,
+      tokenEndpoint: row.tokenEndpoint,
+      clientId: row.clientId,
+      clientSecret: row.clientSecret ? await decryptSecret(row.clientSecret) : undefined,
+    };
+  }
+
+  const meta = await discoverAuthServer(def.mcpUrl);
+  if (!meta.registration_endpoint) {
+    throw new Error(`Connector "${def.name}" does not advertise dynamic client registration.`);
+  }
+
+  const client = await registerClient(meta.registration_endpoint, redirectUri, "Personal Agent");
+
+  await upsertRow(userId, def, {
+    authorizationEndpoint: meta.authorization_endpoint,
+    tokenEndpoint: meta.token_endpoint,
+    registrationEndpoint: meta.registration_endpoint,
+    clientId: client.client_id,
+    clientSecret: client.client_secret ? await encryptSecret(client.client_secret) : null,
+  });
+
+  row = await getRow(userId, def);
   return {
-    subject,
-    ...(def.scopes.length ? { scopes: def.scopes } : {}),
-    ...(installationId ? { installationId } : {}),
+    authorizationEndpoint: meta.authorization_endpoint,
+    tokenEndpoint: meta.token_endpoint,
+    clientId: client.client_id,
+    clientSecret: client.client_secret,
   };
 }
 
-function isMissingGrantError(error: unknown) {
-  return error instanceof UserAuthorizationRequiredError
-    || error instanceof NoValidTokenError;
-}
-
-function formatSetupHint(def: ConnectorDef, reason: "missing" | "not_linked") {
-  if (reason === "missing") {
-    return [
-      "Create the connector, then attach it to this project:",
-      "vercel connect create mcp.linear.app --name linear",
-      `vercel connect attach ${def.connector}`,
-      "Update the connector UID in server/connectors.ts if it differs from `vercel connect list`.",
-    ].join("\n");
-  }
-
-  return `Run: vercel connect attach ${def.connector}`;
-}
-
-function mapConnectError(error: unknown, def: ConnectorDef): ConnectorStatus {
-  if (isMissingGrantError(error)) {
-    return { state: "not_connected" };
-  }
-
-  if (error instanceof ConnectorInstallationRequiredError) {
-    return { state: "installation_required" };
-  }
-
-  if (error instanceof ConnectError) {
-    const code = error.code?.toLowerCase();
-    const message = error.message.toLowerCase();
-
-    if (
-      code === "connector_not_found"
-      || code === "client_not_found"
-      || message.includes("connector not found")
-      || message.includes("no connector found")
-    ) {
-      return {
-        state: "setup_required",
-        message: `Connector "${def.connector}" is not registered on your Vercel team.`,
-        hint: formatSetupHint(def, "missing"),
-      };
-    }
-
-    if (
-      code === "client_not_linked_to_project"
-      || code === "client_not_enabled_for_environment"
-      || message.includes("not linked")
-      || message.includes("not enabled for environment")
-    ) {
-      return {
-        state: "setup_required",
-        message: `Connector "${def.connector}" is not attached to this project.`,
-        hint: formatSetupHint(def, "not_linked"),
-      };
-    }
-
-    return { state: "error", message: error.message };
-  }
-
-  if (error instanceof Error) {
-    return { state: "error", message: error.message };
-  }
-
-  return { state: "error", message: "Unknown Connect error" };
-}
-
-async function withUserTokenResponse(
+/** Begin authorization: register a client, store PKCE/state, return the redirect URL. */
+export async function startConnectFlow(
   def: ConnectorDef,
   userId: string,
-  installationId?: string,
+  callbackUrl: string,
 ) {
-  let lastError: unknown;
+  // OAuth redirect_uri is our own callback route; the agent/UI resume URL is
+  // remembered separately and applied after the token exchange.
+  const redirectUri = new URL(`/api/integrations/${def.id}/callback`, callbackUrl).toString();
+  const client = await ensureClient(userId, def, redirectUri);
 
-  for (const subject of userSubjects(userId)) {
-    try {
-      return await getTokenResponse(
-        def.connector,
-        tokenParams(def, subject, installationId),
-      );
-    }
-    catch (error) {
-      lastError = error;
-      if (!isMissingGrantError(error)) {
-        throw error;
-      }
-    }
+  const { verifier, challenge } = await createPkcePair();
+  const state = randomUrlToken(24);
+
+  await upsertRow(userId, def, {
+    pkceVerifier: await encryptSecret(verifier),
+    oauthState: state,
+    redirectUri,
+    resumeUrl: callbackUrl,
+  });
+
+  const url = buildAuthorizationUrl({
+    authorizationEndpoint: client.authorizationEndpoint,
+    clientId: client.clientId,
+    redirectUri,
+    state,
+    challenge,
+    scopes: def.scopes,
+  });
+
+  return { url };
+}
+
+/** Complete authorization from the OAuth callback (called by the callback route). */
+export async function completeConnectFlow(
+  def: ConnectorDef,
+  userId: string,
+  code: string,
+  state: string,
+): Promise<{ resumeUrl?: string }> {
+  const row = await getRow(userId, def);
+  if (!row?.oauthState || !row.pkceVerifier || !row.tokenEndpoint || !row.clientId || !row.redirectUri) {
+    throw new Error("No authorization in progress for this connector.");
+  }
+  if (row.oauthState !== state) {
+    throw new Error("OAuth state mismatch.");
   }
 
-  throw lastError;
+  const token = await exchangeCode({
+    tokenEndpoint: row.tokenEndpoint,
+    clientId: row.clientId,
+    clientSecret: row.clientSecret ? await decryptSecret(row.clientSecret) : undefined,
+    code,
+    redirectUri: row.redirectUri,
+    verifier: await decryptSecret(row.pkceVerifier),
+  });
+
+  await upsertRow(userId, def, {
+    accessToken: await encryptSecret(token.access_token),
+    refreshToken: token.refresh_token ? await encryptSecret(token.refresh_token) : null,
+    scope: token.scope ?? null,
+    expiresAt: token.expires_in ? new Date(Date.now() + token.expires_in * 1000) : null,
+    pkceVerifier: null,
+    oauthState: null,
+  });
+
+  return { resumeUrl: row.resumeUrl ?? undefined };
+}
+
+/** Return a valid access token, refreshing if expired. Throws if not connected. */
+async function getValidToken(def: ConnectorDef, userId: string): Promise<string> {
+  const row = await getRow(userId, def);
+  if (!row?.accessToken) {
+    throw new NotConnectedError();
+  }
+
+  const fresh = !row.expiresAt || row.expiresAt.getTime() - EXPIRY_SKEW_MS > Date.now();
+  if (fresh) {
+    return decryptSecret(row.accessToken);
+  }
+
+  if (!row.refreshToken || !row.tokenEndpoint || !row.clientId) {
+    throw new NotConnectedError();
+  }
+
+  const token = await refreshAccessToken({
+    tokenEndpoint: row.tokenEndpoint,
+    clientId: row.clientId,
+    clientSecret: row.clientSecret ? await decryptSecret(row.clientSecret) : undefined,
+    refreshToken: await decryptSecret(row.refreshToken),
+  });
+
+  await upsertRow(userId, def, {
+    accessToken: await encryptSecret(token.access_token),
+    refreshToken: token.refresh_token ? await encryptSecret(token.refresh_token) : row.refreshToken,
+    expiresAt: token.expires_in ? new Date(Date.now() + token.expires_in * 1000) : null,
+  });
+
+  return token.access_token;
+}
+
+class NotConnectedError extends Error {
+  constructor() {
+    super("Connector is not connected");
+    this.name = "NotConnectedError";
+  }
 }
 
 export async function probeStatus(def: ConnectorDef, userId: string): Promise<ConnectorStatus> {
   try {
-    const response = await withUserTokenResponse(def, userId);
-
-    return {
-      state: "connected",
-      installationId: response.installationId,
-      label: response.name,
-    };
+    const row = await getRow(userId, def);
+    if (!row?.accessToken) {
+      return { state: "not_connected" };
+    }
+    // A stored token (with refresh) is treated as connected; the test action
+    // exercises it for real.
+    return { state: "connected", label: row.label ?? undefined };
   }
   catch (error) {
-    return mapConnectError(error, def);
+    return { state: "error", message: error instanceof Error ? error.message : "Unknown error" };
   }
 }
 
 export async function mintUserToken(
   def: ConnectorDef,
   userId: string,
-  installationId?: string,
+  _installationId?: string,
 ): Promise<string> {
-  const response = await withUserTokenResponse(def, userId, installationId);
-  return response.token;
+  return getValidToken(def, userId);
 }
 
-export async function startConnectFlow(
+export async function revokeConnection(
   def: ConnectorDef,
   userId: string,
-  callbackUrl: string,
-) {
-  return startAuthorization(
-    def.connector,
-    tokenParams(def, userSubjects(userId)[0]!, undefined),
-    { callbackUrl },
-  );
+  _installationId?: string,
+): Promise<void> {
+  const db = useDb();
+  await db.delete(schema.userConnections).where(rowKey(userId, def));
 }
 
+/**
+ * Validate that a resume URL is a legitimate Eve connection callback on this
+ * origin, so the connect flow can hand control back to the agent UI safely.
+ */
 export function isValidEveResumeUrl(url: string, origin: string) {
   try {
     const parsed = new URL(url);
@@ -179,33 +239,5 @@ export function isValidEveResumeUrl(url: string, origin: string) {
   }
   catch {
     return false;
-  }
-}
-
-export async function revokeConnection(
-  def: ConnectorDef,
-  userId: string,
-  installationId?: string,
-): Promise<void> {
-  let lastError: unknown;
-
-  for (const subject of userSubjects(userId)) {
-    try {
-      await revokeToken(def.connector, {
-        subject,
-        ...(installationId ? { installationId } : {}),
-      });
-      return;
-    }
-    catch (error) {
-      lastError = error;
-      if (!isMissingGrantError(error)) {
-        throw error;
-      }
-    }
-  }
-
-  if (lastError) {
-    throw lastError;
   }
 }

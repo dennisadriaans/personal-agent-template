@@ -1,26 +1,22 @@
 import type { AuthFn } from "eve/channels/auth";
 import { eveChannel } from "eve/channels/eve";
-import { vercelOidc } from "eve/channels/auth";
-import { auth } from "../../auth";
+import { validateSession } from "../lib/session-internal.js";
 
 function appSession(): AuthFn<Request> {
   return async (request) => {
-    const session = await auth.api.getSession({
-      headers: request.headers,
-    });
-
-    if (!session?.user) {
+    const user = await validateSession(request.headers.get("cookie") ?? "");
+    if (!user) {
       return null;
     }
 
     return {
       attributes: {
-        email: session.user.email,
-        name: session.user.name,
+        email: user.email,
+        name: user.name,
       },
       authenticator: "app",
       issuer: "app",
-      principalId: session.user.id,
+      principalId: user.id,
       principalType: "user",
     };
   };
@@ -29,6 +25,5 @@ function appSession(): AuthFn<Request> {
 export default eveChannel({
   auth: [
     appSession(),
-    vercelOidc(),
   ],
 });

@@ -6,7 +6,7 @@ This document describes the technical architecture of Personal Agent Template �
 
 ## System overview
 
-The app runs as two cooperating services on Vercel:
+The app runs as two cooperating services — the Nuxt web app and the Eve agent runtime — that can be hosted on Cloudflare (Nuxt on Workers) or self-hosted (Node). The Eve runtime is DB-free and reaches the database only through the Nuxt internal API.
 
 ```mermaid
 flowchart TB
@@ -26,25 +26,25 @@ flowchart TB
     api["/api/* — public API"]
     internal["/api/internal — agent-only"]
     auth[Better Auth]
-    db[(NuxtHub SQLite — Drizzle)]
+    db[(D1 on Cloudflare · libSQL on Node — Drizzle)]
   end
 
-  connect[Vercel Connect — Linear · Slack]
+  oauth[Self-managed OAuth 2.1 — Linear MCP]
 
   surfaces --> eve
   eve -->|"HTTP + Bearer INTERNAL_API_SECRET"| nuxt
   api --> db
   internal --> db
   auth --> db
-  nuxt --> connect
+  nuxt --> oauth
 ```
 
-| Vercel service | Entry | Role |
-|----------------|-------|------|
-| `web` | `/` | Nuxt UI + Nitro API |
-| `eve` | `/_eve_internal/eve` | Eve agent runtime |
+| Service | Entry | Role | Host |
+|---------|-------|------|------|
+| web | `/` | Nuxt UI + Nitro API + DB | Cloudflare Workers or Node |
+| eve | `/_eve_internal/eve` (proxied) | Eve agent runtime | Node |
 
-Configured in [`vercel.json`](../vercel.json).
+The Nuxt app proxies `/_eve_internal/eve/**` to the Eve runtime at `EVE_NUXT_PRODUCTION_ORIGIN`. The database seam ([`server/utils/db.ts`](../server/utils/db.ts)) selects D1 (CF binding `DB`) or libSQL (Node) per request.
 
 ## Project structure
 
@@ -106,9 +106,9 @@ Start a **new chat** after importing memory so injection picks up changes.
 
 ### Integrations (Linear)
 
-1. User connects Linear in **Settings → Integrations**
-2. Vercel Connect provisions MCP credentials
-3. Eve connection ([`agent/connections/linear.ts`](../agent/connections/linear.ts)) exposes Linear tools to the agent
+1. User connects Linear in **Settings → Integrations** (OAuth 2.1 + PKCE, dynamic client registration; logic in [`server/utils/connect.ts`](../server/utils/connect.ts))
+2. The encrypted per-user token is stored in the `user_connections` table
+3. The Eve connection ([`agent/connections/linear.ts`](../agent/connections/linear.ts)) fetches it via the internal API and exposes Linear tools to the agent
 
 ## Internal API
 
@@ -132,7 +132,7 @@ Agent-side clients live in `agent/lib/*-internal.ts`.
 
 ## Database
 
-SQLite via [NuxtHub](https://hub.nuxt.com). Schema in [`server/db/schema/`](../server/db/schema/).
+SQLite via Drizzle — Cloudflare D1 (binding `DB`) on Workers, libSQL file/url on Node. One seam in [`server/utils/db.ts`](../server/utils/db.ts). Schema in [`server/db/schema/`](../server/db/schema/).
 
 Key tables:
 

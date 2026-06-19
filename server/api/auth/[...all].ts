@@ -1,14 +1,9 @@
-import type { IncomingMessage, ServerResponse } from "node:http";
-import { toNodeHandler } from "better-auth/node";
-import { auth } from "~~/auth";
+import { getAuth } from "~~/server/utils/auth";
 
-const handleAuth = toNodeHandler(auth);
-
-type NodeRuntimeEvent = {
-  node: { req: IncomingMessage; res: ServerResponse };
-};
-
+// Web-standard handler so it runs on both Cloudflare Workers and Node.
+// `getAuth()` resolves the request-scoped DB (D1 on CF, libSQL on Node).
 export default defineEventHandler(async (event) => {
-  const { req, res } = (event as NodeRuntimeEvent).node;
-  await handleAuth(req, res);
+  const request = toWebRequest(event);
+  const response = await getAuth().handler(request);
+  return sendWebResponse(event, response);
 });

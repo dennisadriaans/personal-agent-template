@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "personal-agent",
+  "compatibility_date": "2025-07-15",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // The Nitro `cloudflare_module` preset merges this file into the generated
+  // `.output/server/wrangler.json` at build time, so the DB binding + vars below
+  // reach the deployed Worker. `useDb()` reads `env.DB` (server/utils/db.ts).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "personal-agent",
+      "database_id": "<run: wrangler d1 create personal-agent>",
+      "migrations_dir": "./server/db/migrations/sqlite"
+    }
+  ],
+
+  // Non-secret build/runtime vars. Secrets (BETTER_AUTH_SECRET, INTERNAL_API_SECRET,
+  // ANTHROPIC_API_KEY, GOOGLE_GENERATIVE_AI_API_KEY, CONNECTION_ENC_KEY) go via
+  // `wrangler secret put` — never commit them here.
+  "vars": {
+    // "BETTER_AUTH_URL": "https://your-app.example.com",
+    // "EVE_NUXT_PRODUCTION_ORIGIN": "https://agent.your-app.example.com",
+  },
+
+  "observability": {
+    "enabled": true,
+  },
+}

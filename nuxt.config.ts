@@ -2,7 +2,7 @@ const privateNoStore = { "cache-control": "private, no-store" } as const;
 const noStore = { "cache-control": "no-store" } as const;
 
 export default defineNuxtConfig({
-  modules: ["@nuxt/ui", "@comark/nuxt", "eve/nuxt", "@nuxthub/core", "@vercel/analytics"],
+  modules: ["@nuxt/ui", "@comark/nuxt", "eve/nuxt"],
   css: ["~/assets/css/main.css"],
   devtools: { enabled: true },
   compatibilityDate: "latest",
@@ -28,8 +28,25 @@ export default defineNuxtConfig({
     "/api/integrations/**": { headers: privateNoStore },
     "/_eve_internal/**": { headers: noStore },
   },
+  eve: {
+    // Off Vercel: don't let the eve/nuxt module auto-write vercel.json.
+    configureVercelJson: false,
+  },
   nitro: {
+    // Driven by env so the same config builds for both targets:
+    //   NITRO_PRESET=cloudflare_module (CF Workers)  |  node-server (self-host).
+    preset: process.env.NITRO_PRESET || "node-server",
     compressPublicAssets: true,
+    // Required for useEvent() in the request-scoped DB seam (server/utils/db.ts).
+    experimental: {
+      asyncContext: true,
+    },
+    // Cloudflare only: merge the root wrangler.jsonc (D1 binding, vars) into the
+    // generated deploy config so `env.DB` reaches the Worker. Ignored elsewhere.
+    cloudflare: {
+      deployConfig: true,
+      nodeCompat: true,
+    },
     prerender: {
       routes: ["/login"],
       crawlLinks: false,
@@ -56,9 +73,6 @@ export default defineNuxtConfig({
         { rel: "icon", href: "/favicon.ico" },
       ],
     },
-  },
-  hub: {
-    db: "sqlite",
   },
   runtimeConfig: {
     betterAuthSecret: process.env.BETTER_AUTH_SECRET,

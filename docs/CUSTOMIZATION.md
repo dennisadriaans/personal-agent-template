@@ -91,22 +91,19 @@ Skills are markdown files in [`agent/skills/`](../agent/skills/). See [`daily-su
 
 ### Linear
 
-Uses Vercel Connect MCP (`mcp.linear.app/linear`). Connection logic: [`agent/connections/linear.ts`](../agent/connections/linear.ts).
+Self-managed OAuth 2.1 against the Linear MCP server (`https://mcp.linear.app/mcp`) via dynamic client registration + PKCE — no external broker. Connection logic: [`agent/connections/linear.ts`](../agent/connections/linear.ts) (agent side) and [`server/utils/connect.ts`](../server/utils/connect.ts) (OAuth + token store).
 
-1. Create a Linear MCP connector in Vercel Connect
-2. Open **Settings → Integrations** and connect
+1. Set `CONNECTION_ENC_KEY` (encrypts stored tokens)
+2. Open **Settings → Integrations** and connect — the browser completes the Linear consent flow
 3. Ask about issues in chat
+
+To add another connector, register it in [`server/connectors.ts`](../server/connectors.ts) with its `mcpUrl`, then add a matching `agent/connections/<id>.ts`.
 
 ### Slack
 
-1. Create a Slack connector in Vercel Connect
-2. Replace the slug in [`agent/channels/slack.ts`](../agent/channels/slack.ts):
-
-```typescript
-credentials: connectSlackCredentials("slack/your-slug"),
-```
-
-3. Connect in **Settings → Integrations**
+1. Create a Slack app, install it to your workspace
+2. Set `SLACK_BOT_TOKEN` + `SLACK_SIGNING_SECRET` on the **eve** service (credentials fall back to these env vars automatically; see [`agent/channels/slack.ts`](../agent/channels/slack.ts))
+3. Point the Slack event subscription at your deployment
 4. Link accounts: generate a code in the app, then DM `link <code>` to the bot
 
 Slack linking uses the internal API — `INTERNAL_API_SECRET` must be set.
@@ -136,8 +133,8 @@ Users add an E.164 number on **Profile**. Required for Sendblue/iMessage auth �
 
 ## 8. Deploy your fork
 
-See [Deploy on Vercel](../README.md#deploy-on-vercel) in the README. Remember:
+See [Deploy](../README.md#deploy) in the README. Remember:
 
-- Dual services: `web` + `eve` ([`vercel.json`](../vercel.json))
-- Same env vars on both services
-- Run migrations for production database
+- Two services: the Nuxt web app (Cloudflare Workers or Node) + the Eve runtime (Node), joined by `EVE_NUXT_PRODUCTION_ORIGIN`
+- Same shared secrets on both services
+- Run migrations against the production database (`pnpm db:migrate:d1` for Cloudflare, `pnpm db:migrate:local` for Node)

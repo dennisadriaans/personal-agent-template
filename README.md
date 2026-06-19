@@ -4,11 +4,8 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/vercel-labs/personal-agent-template/ci.yml?branch=main&color=black)](https://github.com/vercel-labs/personal-agent-template/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/github/license/vercel-labs/personal-agent-template?color=black)](https://github.com/vercel-labs/personal-agent-template/blob/main/LICENSE)
-[![Vercel](https://img.shields.io/badge/Vercel-black?logo=vercel&logoColor=white)](https://vercel.com)
 
-**Template.** Fork it, customize it, and deploy your own personal agent.
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fvercel-labs%2Fpersonal-agent-template&env=BETTER_AUTH_SECRET,BETTER_AUTH_URL,INTERNAL_API_SECRET&envDescription=BETTER_AUTH_SECRET%3A%20run%20openssl%20rand%20-base64%2032%20%7C%20BETTER_AUTH_URL%3A%20your%20production%20URL%20%7C%20INTERNAL_API_SECRET%3A%20shared%20secret%20for%20web%20%2B%20eve&envLink=https%3A%2F%2Fgithub.com%2Fvercel-labs%2Fpersonal-agent-template%2Fblob%2Fmain%2Fdocs%2FENVIRONMENT.md&project-name=personal-agent&repository-name=personal-agent)
+**Template.** Fork it, customize it, and deploy your own personal agent — on Cloudflare or self-hosted.
 
 ---
 
@@ -30,7 +27,7 @@ Reach V over iMessage via [Sendblue](https://chat-sdk.dev/adapters/vendor-offici
 
 ### Linear — Issues On Demand
 
-Connect Linear via Vercel Connect MCP. Ask about issues, projects, and cycles — the agent queries Linear tools, never guesses from memory.
+Connect Linear via self-managed OAuth (Linear MCP). Ask about issues, projects, and cycles — the agent queries Linear tools, never guesses from memory.
 
 ### Long-Term Memory — Import and Grow
 
@@ -53,21 +50,27 @@ Morning briefing skill: active focus from memory, assigned Linear issues, and a 
                                 │ /api/internal/* (Bearer auth)
                                 ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│         Nuxt (UI + Nitro API + Better Auth + SQLite)           │
+│   Nuxt (UI + Nitro API + Better Auth + D1/libSQL)              │
 └───────────────────────────────┬─────────────────────────────────┘
                                 ▼
-                      Vercel Connect (Linear, Slack)
+                Self-managed OAuth (Linear MCP) · Slack app
 ```
 
-On Vercel, two services deploy from [`vercel.json`](vercel.json): `web` (Nuxt) and `eve` (agent runtime).
+Two services: the Nuxt web app (Cloudflare Workers or Node) and the Eve agent runtime (Node), wired by `EVE_NUXT_PRODUCTION_ORIGIN`. See [Architecture](./docs/ARCHITECTURE.md).
 
-## Quick Start
+## Deploy
 
-### Deploy to Vercel
+### Cloudflare (Nuxt web) + Node (Eve runtime)
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fvercel-labs%2Fpersonal-agent-template&env=BETTER_AUTH_SECRET,BETTER_AUTH_URL,INTERNAL_API_SECRET&envDescription=BETTER_AUTH_SECRET%3A%20run%20openssl%20rand%20-base64%2032%20%7C%20BETTER_AUTH_URL%3A%20your%20production%20URL%20%7C%20INTERNAL_API_SECRET%3A%20shared%20secret%20for%20web%20%2B%20eve&envLink=https%3A%2F%2Fgithub.com%2Fvercel-labs%2Fpersonal-agent-template%2Fblob%2Fmain%2Fdocs%2FENVIRONMENT.md&project-name=personal-agent&repository-name=personal-agent)
+1. `wrangler d1 create personal-agent`, then put the `database_id` into [`wrangler.jsonc`](wrangler.jsonc).
+2. `pnpm db:migrate:d1` to apply migrations.
+3. Set secrets: `wrangler secret put BETTER_AUTH_SECRET` (and `INTERNAL_API_SECRET`, `CONNECTION_ENC_KEY`, `ANTHROPIC_API_KEY`/`GOOGLE_GENERATIVE_AI_API_KEY`).
+4. `EVE_NUXT_PRODUCTION_ORIGIN=https://<eve-host> NITRO_PRESET=cloudflare_module pnpm build` then `wrangler --cwd .output deploy`.
+5. Deploy the Eve runtime from [`Dockerfile.eve`](Dockerfile.eve) to any Node host (Fly/Railway/Render/VPS) with the matching shared secrets.
 
-### Self-hosting
+For a fully self-hosted setup, build both with [`Dockerfile.web`](Dockerfile.web) (`NITRO_PRESET=node-server`, libSQL) and [`Dockerfile.eve`](Dockerfile.eve). See [Environment](./docs/ENVIRONMENT.md).
+
+### Self-hosting (local)
 
 **Requirements:** Node.js 24+, pnpm
 
@@ -148,10 +151,10 @@ See [AGENTS.md](./AGENTS.md) for notes aimed at AI coding assistants.
 - [Eve](https://eve.dev) — Durable agent framework
 - [Nuxt](https://nuxt.com) — Full-stack Vue framework
 - [Nuxt UI](https://ui.nuxt.com) — UI component library
-- [NuxtHub](https://hub.nuxt.com) — SQLite database
+- [Cloudflare D1](https://developers.cloudflare.com/d1/) / [libSQL](https://github.com/tursodatabase/libsql) — SQLite database
 - [Better Auth](https://www.better-auth.com) — Authentication
 - [Drizzle ORM](https://orm.drizzle.team) — Type-safe database queries
-- [Vercel Connect](https://vercel.com/docs/connect) — Linear and Slack integrations
+- Self-managed OAuth 2.1 (MCP) — Linear and other connector integrations
 
 ## Contributing
 

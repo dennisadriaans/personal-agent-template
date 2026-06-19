@@ -1,11 +1,9 @@
 import type { H3Event } from "h3";
-import { fromNodeHeaders } from "better-auth/node";
-import { auth } from "~~/auth";
-import { getNodeRequest } from "~~/server/utils/h3-node";
+import { getAuth } from "~~/server/utils/auth";
 
 export async function requireSessionUserId(event: H3Event): Promise<string> {
-  const session = await auth.api.getSession({
-    headers: fromNodeHeaders(getNodeRequest(event).headers),
+  const session = await getAuth().api.getSession({
+    headers: toWebRequest(event).headers,
   });
 
   if (!session?.user?.id) {

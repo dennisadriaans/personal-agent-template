@@ -1,0 +1,16 @@
+node_modules
+.eve
+.nuxt
+.output
+.nitro
+.data
+.workflow-data
+.vercel
+dist
+.git
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+.DS_Store
+.pnpm-store

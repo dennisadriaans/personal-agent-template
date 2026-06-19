@@ -24,17 +24,17 @@
     "dev": "node scripts/ensure-eve-dev.mjs && nuxt dev",
     "start": "nuxt preview",
     "typecheck": "nuxt typecheck",
-    "db:generate": "nuxt db generate",
-    "db:migrate": "nuxt db migrate"
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "node scripts/migrate-local.mjs",
+    "db:migrate:d1": "wrangler d1 migrations apply DB --remote"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^2.0.0",
+    "@ai-sdk/google": "^2.0.0",
     "@comark/nuxt": "^0.4.0",
     "@libsql/client": "^0.17.3",
     "@nuxt/ui": "^4.8.2",
-    "@nuxthub/core": "^0.10.7",
     "@shikijs/langs": "^4.2.0",
-    "@vercel/analytics": "^2.0.1",
-    "@vercel/connect": "0.2.3",
     "ai": "7.0.0-canary.165",
     "better-auth": "^1.6.18",
     "chat": "^4.31.0",
@@ -50,10 +50,12 @@
     "zod": "4.4.3"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
     "@iconify-json/lucide": "^1.2.112",
     "@iconify-json/simple-icons": "^1.2.48",
     "@types/node": "25.9.1",
     "typescript": "^5.9.3",
-    "vue-tsc": "^2.2.12"
+    "vue-tsc": "^2.2.12",
+    "wrangler": "^4.0.0"
   }
 }
