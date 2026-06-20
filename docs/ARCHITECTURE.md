@@ -124,6 +124,7 @@ Validated in [`server/utils/internal-api.ts`](../server/utils/internal-api.ts).
 |-------|---------|
 | `GET /api/internal/memory` | Fetch user memory for session injection |
 | `POST /api/internal/memory` | Save memory from agent tool |
+| `POST /api/internal/session/validate` | Validate Eve session token → app user (Eve is DB-free) |
 | `GET /api/internal/phone/link` | Resolve phone number → app user |
 | `GET /api/internal/slack/link/member` | Resolve Slack user → app user |
 | `POST /api/internal/slack/link/consume` | Consume link code |
@@ -146,7 +147,7 @@ Key tables:
 | `slack_links` | Slack ↔ app user mapping |
 | `slack_link_codes` | Temporary link codes |
 
-Migrations: `pnpm db:generate` → `pnpm db:migrate`.
+Migrations: `pnpm db:generate` → `pnpm db:migrate:local` (Node) or `pnpm db:migrate:d1` (Cloudflare).
 
 ## Memory model
 

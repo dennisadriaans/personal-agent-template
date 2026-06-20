@@ -80,7 +80,7 @@ cd personal-agent-template
 
 pnpm install
 cp .env.example .env
-pnpm db:migrate
+pnpm db:migrate:local
 pnpm dev
 ```
 
@@ -99,7 +99,7 @@ See [ENVIRONMENT.md](./docs/ENVIRONMENT.md) for the full reference.
 Fresh local database:
 
 ```bash
-rm -rf .data/db && pnpm db:migrate
+rm -rf .data/db && pnpm db:migrate:local
 ```
 
 ## Customization
@@ -140,8 +140,9 @@ V can also propose facts via **`save_memory`** — approve or skip in chat. Edit
 pnpm dev          # Start Nuxt + Eve dev server
 pnpm typecheck    # TypeScript check
 pnpm build        # Production build
-pnpm db:generate  # Generate Drizzle migrations
-pnpm db:migrate   # Apply migrations
+pnpm db:generate      # Generate Drizzle migrations
+pnpm db:migrate:local # Apply migrations (libSQL / local dev)
+pnpm db:migrate:d1    # Apply migrations (Cloudflare D1)
 ```
 
 See [AGENTS.md](./AGENTS.md) for notes aimed at AI coding assistants.

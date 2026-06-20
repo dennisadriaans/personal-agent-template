@@ -48,16 +48,14 @@ Update [`package.json`](../package.json) `name`, `description`, and `repository`
 
 ## 2. Change the AI model
 
-Edit [`agent/agent.ts`](../agent/agent.ts):
+Set `AGENT_MODEL` in your `.env` (format: `provider:model-id`):
 
-```typescript
-export default defineAgent({
-  model: "anthropic/claude-sonnet-4.6", // change provider/model
-  // ...
-});
+```bash
+AGENT_MODEL=anthropic:claude-sonnet-4-6   # default
+AGENT_MODEL=google:gemini-2.5-pro
 ```
 
-See Eve docs for supported models and provider options.
+The model resolves in [`agent/lib/model.ts`](../agent/lib/model.ts) and is wired in [`agent/agent.ts`](../agent/agent.ts). Supported providers: `anthropic` (requires `ANTHROPIC_API_KEY`) and `google` (requires `GOOGLE_GENERATIVE_AI_API_KEY`).
 
 ## 3. Memory categories
 

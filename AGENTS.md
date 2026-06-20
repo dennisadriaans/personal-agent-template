@@ -11,7 +11,8 @@ Durable personal AI assistant built with Eve and Nuxt 4.
 | `pnpm build` | Production build |
 | `pnpm typecheck` | TypeScript check |
 | `pnpm db:generate` | Generate Drizzle migrations |
-| `pnpm db:migrate` | Apply migrations |
+| `pnpm db:migrate:local` | Apply migrations (libSQL / local dev) |
+| `pnpm db:migrate:d1` | Apply migrations (Cloudflare D1) |
 
 ## Structure
 
