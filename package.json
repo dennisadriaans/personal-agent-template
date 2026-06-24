@@ -24,6 +24,7 @@
     "dev": "node scripts/ensure-eve-dev.mjs && nuxt dev",
     "start": "nuxt preview",
     "typecheck": "nuxt typecheck",
+    "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "node scripts/migrate-local.mjs",
     "db:migrate:d1": "wrangler d1 migrations apply DB --remote"
@@ -41,7 +42,7 @@
     "chat-adapter-sendblue": "^0.2.0",
     "drizzle-kit": "^0.31.10",
     "drizzle-orm": "^0.45.2",
-    "eve": "beta",
+    "eve": "^0.13.3",
     "maska": "^3.2.0",
     "nuxt": "^4.4.8",
     "shiki": "^4.2.0",
@@ -55,6 +56,7 @@
     "@iconify-json/simple-icons": "^1.2.48",
     "@types/node": "25.9.1",
     "typescript": "^5.9.3",
+    "vitest": "^4.1.9",
     "vue-tsc": "^2.2.12",
     "wrangler": "^4.0.0"
   }

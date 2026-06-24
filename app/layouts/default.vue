@@ -53,17 +53,27 @@ defineShortcuts({
       :menu="{ inset: true }"
       class="border-r-0 py-4 dark:[--ui-bg-elevated:var(--ui-color-neutral-900)]"
     >
-      <template #header="{ collapsed }">
-        <NuxtLink
-          to="/"
-          class="flex items-center min-w-0"
+      <template #header="{ collapsed, collapse }">
+        <button
+          class="group flex items-center min-w-0 relative"
           :class="collapsed ? 'mx-auto' : 'px-2.5'"
+          :title="collapsed ? 'Open sidebar' : 'Go home'"
+          @click="collapsed ? collapse(false) : $router.push('/')"
         >
-          <Logo class="h-5 w-auto shrink-0 text-highlighted" />
-        </NuxtLink>
+          <Logo
+            class="h-5 w-auto shrink-0 text-highlighted transition-opacity duration-150"
+            :class="collapsed ? 'group-hover:opacity-0' : ''"
+          />
+          <UIcon
+            v-if="collapsed"
+            name="i-lucide-panel-left-open"
+            class="absolute inset-0 m-auto size-5 text-highlighted opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+          />
+        </button>
 
         <UDashboardSidebarCollapse
           v-if="!collapsed"
+          size="md"
           class="ms-auto"
         />
       </template>

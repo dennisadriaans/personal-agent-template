@@ -32,6 +32,13 @@ export async function getOrCreateProfileForUser(userId: string): Promise<UserPro
     return existing;
   }
 
+  // Ensure a user row exists before inserting the profile (FK requirement).
+  // Handles the Eve localDev() auth which passes principalId "local-dev" without
+  // a real user in the database.
+  await db.insert(schema.user)
+    .values({ id: userId, name: userId, email: `${userId}@local` })
+    .onConflictDoNothing();
+
   await db.insert(schema.userProfiles).values({ userId });
 
   const created = await getProfileForUser(userId);

@@ -3,7 +3,7 @@ import { getAuth } from "~~/server/utils/auth";
 
 export async function requireSessionUserId(event: H3Event): Promise<string> {
   const session = await getAuth().api.getSession({
-    headers: toWebRequest(event).headers,
+    headers: event.headers,
   });
 
   if (!session?.user?.id) {
