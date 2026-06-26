@@ -3,6 +3,8 @@ export interface ThreadSummary {
   title: string;
   updatedAt: number;
   createdAt: number;
+  hasSubagentFlow: boolean;
+  subagentNames: string[];
 }
 
 export interface EveSessionCursor {

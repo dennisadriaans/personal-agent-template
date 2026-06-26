@@ -1,7 +1,12 @@
 import { defineDynamic, defineInstructions } from "eve/instructions";
 import type { DynamicResolveContext } from "eve/instructions";
 import { BASE_INSTRUCTIONS } from "./lib/base-instructions.js";
+import { ORCHESTRATOR_INSTRUCTIONS } from "./lib/orchestrator-instructions.js";
 import { buildUserContextPrompt, fetchUserContext } from "./lib/memory-internal.js";
+
+// The root agent doubles as the Main Orchestrator for the social-media
+// campaign pipeline. Append the orchestrator playbook to every base prompt.
+const BASE_WITH_ORCHESTRATOR = `${BASE_INSTRUCTIONS}\n\n---\n\n${ORCHESTRATOR_INSTRUCTIONS}`;
 
 const IMESSAGE_INSTRUCTIONS = `
 
@@ -25,14 +30,14 @@ export default defineDynamic({
       const userId = ctx.session.auth.current?.principalId;
       if (!userId || userId.startsWith("eve:")) {
         return defineInstructions({
-          markdown: instructionsForChannel(ctx.channel.kind, BASE_INSTRUCTIONS),
+          markdown: instructionsForChannel(ctx.channel.kind, BASE_WITH_ORCHESTRATOR),
         });
       }
 
       const context = await fetchUserContext(userId);
       if (!context) {
         return defineInstructions({
-          markdown: instructionsForChannel(ctx.channel.kind, BASE_INSTRUCTIONS),
+          markdown: instructionsForChannel(ctx.channel.kind, BASE_WITH_ORCHESTRATOR),
         });
       }
 
@@ -40,7 +45,7 @@ export default defineDynamic({
       return defineInstructions({
         markdown: instructionsForChannel(
           ctx.channel.kind,
-          `${BASE_INSTRUCTIONS}\n\n---\n\n${userBlock}`,
+          `${BASE_WITH_ORCHESTRATOR}\n\n---\n\n${userBlock}`,
         ),
       });
     },

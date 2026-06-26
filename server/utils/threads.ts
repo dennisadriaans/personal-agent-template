@@ -23,6 +23,30 @@ function serializeThreadState(state: ThreadState | undefined) {
   return state ? JSON.stringify(state) : null;
 }
 
+function subagentNamesFromState(state: ThreadState | null) {
+  const names = new Set<string>();
+
+  for (const event of state?.events ?? []) {
+    if (
+      typeof event !== "object" ||
+      event === null ||
+      !("type" in event) ||
+      event.type !== "subagent.called" ||
+      !("data" in event) ||
+      typeof event.data !== "object" ||
+      event.data === null ||
+      !("name" in event.data) ||
+      typeof event.data.name !== "string"
+    ) {
+      continue;
+    }
+
+    names.add(event.data.name);
+  }
+
+  return [...names];
+}
+
 function mergeThreadState(existing: ThreadState | null, incoming: ThreadState): ThreadState {
   const session = incoming.session;
 
@@ -37,11 +61,15 @@ function mergeThreadState(existing: ThreadState | null, incoming: ThreadState): 
 }
 
 function rowToSummary(row: typeof schema.threads.$inferSelect): ThreadSummary {
+  const subagentNames = subagentNamesFromState(parseThreadState(row.state));
+
   return {
     id: row.id,
     title: row.title,
     createdAt: row.createdAt.getTime(),
     updatedAt: row.updatedAt.getTime(),
+    hasSubagentFlow: subagentNames.length > 0,
+    subagentNames,
   };
 }
 

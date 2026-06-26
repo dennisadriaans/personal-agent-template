@@ -40,4 +40,6 @@ export async function persistThreadState(
     method: "PATCH",
     body: { state },
   });
+
+  await refreshNuxtData("thread-list");
 }

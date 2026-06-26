@@ -19,6 +19,11 @@ const searchGroups = computed(() => [
         kbds: ["meta", "o"],
         onSelect: () => startNewChat(),
       },
+      {
+        label: "Agents runs",
+        to: "/agents/runs",
+        icon: "i-lucide-list-checks",
+      },
     ],
   },
   ...(threads.value.length
@@ -125,7 +130,21 @@ defineShortcuts({
         />
       </template>
 
-      <template #footer />
+      <template #footer="{ collapsed }">
+        <div class="min-w-0 border-t border-default pt-3">
+          <UNavigationMenu
+            :items="[
+              {
+                label: 'Agents runs',
+                to: '/agents/runs',
+                icon: 'i-lucide-list-checks',
+              },
+            ]"
+            :collapsed="collapsed"
+            orientation="vertical"
+          />
+        </div>
+      </template>
     </UDashboardSidebar>
 
     <UDashboardSearch
